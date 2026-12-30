@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تمرين المحادثة</title>
+<style>
+:root{--bg:#eef3f4;--card:#fff;--ink:#14262b;--muted:#566b70;--line:#cddadd;--them:#1d5fbf;--me:#b04a00;--btn:#14262b;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10191c;--card:#19262a;--ink:#e6eff1;--muted:#9db2b7;--line:#33474d;--them:#83b4ff;--me:#ffab66;--btn:#e6eff1;--on:#10191c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+h1{font-size:1.35rem;margin:0}
+p{margin:4px 0;color:var(--muted)}
+button{font:inherit;padding:10px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.main,button[aria-pressed=true]{background:var(--btn);color:var(--on);border-color:var(--btn)}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.row>button{flex:1}
+.en{direction:ltr;text-align:left}
+#sentence{font-size:1.6rem;line-height:1.45;min-height:7em;padding:20px;background:var(--card);border-radius:14px}
+.line{border-inline-start:6px solid;padding:8px 12px;margin:8px 0;background:var(--card);font-size:1.15rem}
+.them{border-color:var(--them);color:var(--them)}
+.me{border-color:var(--me);color:var(--me)}
+.line.now{outline:2px solid currentColor}
+.line small{display:block;font-size:.8rem}
+audio{width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>الدرس 1: مشكلة بالموقع</h1>
+<p>B1. بتخبّر المشرف إنو القاعدة لسا مبلولة.</p>
+<div class="row">
+ <button id="tabS" aria-pressed="true">Shadowing</button>
+ <button id="tabD" aria-pressed="false">الحوار</button>
+ <button id="tabT" aria-pressed="false">المحادثة</button>
+</div>
+<p id="msg" role="status"></p>
+
+<section id="S">
+ <p id="count"></p>
+ <div id="sentence" class="en" lang="en"></div>
+ <div class="row">
+  <button class="main" id="play">اسمع</button>
+  <button id="slow">اسمع ببطء</button>
+  <button id="hide">خبّي النص</button>
+ </div>
+ <div class="row">
+  <button id="rec">سجّل صوتي</button>
+ </div>
+ <audio id="mine" controls hidden></audio>
+ <div class="row">
+  <button id="prev">السابقة</button>
+  <button id="next">التالية</button>
+ </div>
+</section>
+
+<section id="D" hidden>
+ <p>الأزرق بيقرأه التطبيق، والبرتقالي إنت.</p>
+ <div class="row">
+  <button data-mode="full" aria-pressed="true">النص كامل</button>
+  <button data-mode="keys" aria-pressed="false">كلمات مفتاحية</button>
+  <button data-mode="none" aria-pressed="false">من ذاكرتك</button>
+ </div>
+ <div id="lines"></div>
+ <div class="row">
+  <button class="main" id="start">ابدأ الحوار</button>
+  <button id="done" disabled>خلصت دوري</button>
+ </div>
+</section>
+
+<section id="T" hidden>
+ <p>انسخ النص، والصقه بمحادثة جديدة بتطبيق Claude، وبعدين شغّل الوضع الصوتي.</p>
+ <div id="prompt" class="line en" lang="en">Let's practise spoken English at B1 level. You are my site supervisor. I install poured-in-place rubber playground surfacing. The base is still wet and we have to decide what to do. Ask me one short question at a time and wait for my answer. After five questions, stop and tell me my three most important mistakes, with a better way to say each one.</div>
+ <div class="row"><button class="main" id="copy">انسخ النص</button></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const talk=[
+ ["them","Morning. Are we ready to pour today?","",],
+ ["me","Not yet. The base is still wet from last night.","not yet / base / wet"],
+ ["them","How wet is it? Can we dry it?","",],
+ ["me","There is water in the low corner. We can blow it off, but it needs time.","water / low corner / blow off / time"],
+ ["them","How much time do you need?","",],
+ ["me","About two hours, if it doesn't rain again.","two hours / rain"],
+ ["them","The forecast says rain this afternoon.","",],
+ ["me","Then I think we should wait until tomorrow. The binder may not cure properly.","wait / tomorrow / binder / cure"],
+ ["them","Okay. What can we do in the meantime?","",],
+ ["me","We can check the edges and get the materials ready.","check edges / materials"]
+];
+const mine=talk.filter(t=>t[0]==="me").map(t=>t[1]);
+const say=$("msg");
+const tts="speechSynthesis" in window;
+if(!tts) say.textContent="متصفحك ما بيدعم قراءة النص. جرّب Chrome أو Safari.";
+function speak(text,rate,end){
+ if(!tts){end&&end();return}
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);
+ u.lang="en-US";u.rate=rate;
+ const v=speechSynthesis.getVoices().find(v=>/^en[-_](CA|US)/.test(v.lang));
+ if(v)u.voice=v;
+ u.onend=()=>end&&end();
+ u.onerror=e=>{if(!["canceled","interrupted"].includes(e.error))say.textContent="ما اشتغل الصوت. اضغط مرة تانية."};
+ window.current=u;
+ speechSynthesis.speak(u);
+}
+
+let i=0,hidden=false,recorder=null,url=null,wanted=false;
+function show(){
+ $("sentence").textContent=hidden?"…":mine[i];
+ $("count").textContent=`الجملة ${i+1} من ${mine.length}`;
+ $("prev").disabled=i===0;$("next").disabled=i===mine.length-1;
+}
+function stopRec(){wanted=false;if(recorder&&recorder.state==="recording")recorder.stop()}
+function clearRec(){stopRec();$("mine").pause();$("mine").hidden=true;$("mine").removeAttribute("src");if(url)URL.revokeObjectURL(url);url=null}
+function go(n){clearRec();tts&&speechSynthesis.cancel();i+=n;say.textContent="";show()}
+$("prev").onclick=()=>go(-1);
+$("next").onclick=()=>go(1);
+$("play").onclick=()=>{stopRec();speak(mine[i],1)};
+$("slow").onclick=()=>{stopRec();speak(mine[i],.7)};
+$("hide").onclick=()=>{hidden=!hidden;$("hide").textContent=hidden?"أظهر النص":"خبّي النص";show()};
+$("rec").onclick=async()=>{
+ if(wanted){stopRec();return}
+ clearRec();tts&&speechSynthesis.cancel();
+ wanted=true;$("rec").disabled=true;
+ const at=i;
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  if(!wanted||at!==i){stream.getTracks().forEach(t=>t.stop());return}
+  const chunks=[];
+  recorder=new MediaRecorder(stream);
+  recorder.ondataavailable=e=>chunks.push(e.data);
+  recorder.onstop=()=>{
+   stream.getTracks().forEach(t=>t.stop());
+   $("rec").textContent="سجّل صوتي";
+   if(at!==i)return;
+   url=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType}));
+   $("mine").src=url;$("mine").hidden=false;
+  };
+  recorder.start();
+  $("rec").textContent="وقّف التسجيل";
+ }catch(e){wanted=false;say.textContent="ما قدرت أفتح المايك. افتح الصفحة من رابط https واسمح بالمايك."}
+ finally{$("rec").disabled=false}
+};
+
+let mode="full",turn=-1,run=0;
+function draw(){
+ $("lines").innerHTML="";
+ talk.forEach((t,n)=>{
+  const d=document.createElement("div");
+  d.className="line en "+t[0]+(n===turn?" now":"");
+  const who=document.createElement("small");who.textContent=t[0]==="me"?"You":"Supervisor";
+  const text=t[0]!=="me"||mode==="full"?t[1]:mode==="keys"?t[2]:"…";
+  d.append(who,text);$("lines").append(d);
+ });
+}
+function step(){
+ const mineNow=turn<talk.length&&talk[turn][0]==="me";
+ draw();
+ $("done").disabled=!mineNow;
+ if(turn>=talk.length){turn=-1;draw();$("start").textContent="عيد الحوار";say.textContent="خلص الحوار.";return}
+ $("lines").children[turn].scrollIntoView({block:"nearest"});
+ if(!mineNow){const r=run;speak(talk[turn][1],.95,()=>{if(r===run){turn++;step()}})}
+}
+function stopTalk(){run++;turn=-1;tts&&speechSynthesis.cancel();$("done").disabled=true;draw()}
+$("start").onclick=()=>{stopTalk();say.textContent="";turn=0;step()};
+$("done").onclick=()=>{turn++;step()};
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{
+ mode=b.dataset.mode;
+ document.querySelectorAll("[data-mode]").forEach(x=>x.setAttribute("aria-pressed",x===b));
+ draw();
+});
+
+["S","D","T"].forEach(k=>$("tab"+k).onclick=()=>{
+ clearRec();stopTalk();say.textContent="";
+ ["S","D","T"].forEach(x=>{$(x).hidden=x!==k;$("tab"+x).setAttribute("aria-pressed",x===k)});
+});
+$("copy").onclick=async()=>{
+ try{await navigator.clipboard.writeText($("prompt").textContent);say.textContent="انتسخ النص."}
+ catch(e){say.textContent="ما زبط النسخ. حدّد النص وانسخه بإيدك."}
+};
+show();draw();
+</script>
+</body>
+</html>
